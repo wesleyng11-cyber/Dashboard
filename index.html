@@ -1,0 +1,871 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#111111">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Dashboard">
+<title>Home Dashboard</title>
+<style>
+  :root { --fg:#fff; --dim:rgba(255,255,255,.7); --card:rgba(10,12,18,.45); }
+  * { box-sizing:border-box; margin:0; }
+  html,body { height:100%; overflow:hidden; background:#111; color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  .bg { position:fixed; inset:0; background-size:cover; background-position:center;
+    opacity:0; transition:opacity 2s ease; }
+  .bg.show { opacity:var(--bgop,.6); }   /* faded "watermark" look; adjustable in ⚙ */
+  .shade { position:fixed; inset:0; background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.15) 40%,rgba(0,0,0,.55)); }
+  .grid { position:relative; height:100%; display:grid; gap:20px; padding:28px;
+    grid-template-columns: 1fr 1.1fr; grid-template-rows: 1fr auto; }
+  .right { order:-1; }   /* calendar column on the left, clock and weather on the right */
+  .card { background:rgba(10,12,18,var(--cardalpha,0)); backdrop-filter:blur(var(--cardblur,0px)); -webkit-backdrop-filter:blur(var(--cardblur,0px));
+    border-radius:20px; padding:22px; text-shadow:0 1px 6px rgba(0,0,0,.65); }
+  .left { display:flex; flex-direction:column; justify-content:space-between; min-height:0; }
+  #clock { font-size:clamp(32px,6vw,80px); font-weight:200; letter-spacing:-2px; line-height:1; }
+  #date { font-size:clamp(9px,1.2vw,16px); color:var(--dim); margin-top:6px; }
+  .weather { display:flex; align-items:center; gap:18px; margin-top:20px; }
+  .weather .big { font-size:64px; }
+  .weather .temp { font-size:48px; font-weight:300; }
+  .weather .sub { color:var(--dim); font-size:15px; }
+  .forecast { display:flex; gap:12px; margin-top:14px; }
+  .forecast div { flex:1; text-align:center; background:rgba(255,255,255,.08); border-radius:12px; padding:8px 4px; font-size:13px; }
+  .forecast span { display:block; font-size:24px; }
+  .right { display:flex; flex-direction:column; gap:16px; min-height:0; }
+  .cal h3, .agenda h3 { font-weight:500; margin-bottom:10px; font-size:18px; }
+  .month { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; text-align:center; font-size:14px; }
+  .month .h { color:var(--dim); font-size:12px; padding-bottom:4px; }
+  .month .d { padding:6px 0; border-radius:8px; position:relative; }
+  .month .d.today { background:rgba(255,255,255,.9); color:#111; font-weight:600; }
+  .month .d.has::after { content:""; position:absolute; bottom:2px; left:50%; width:5px; height:5px;
+    margin-left:-2.5px; border-radius:50%; background:#6cf; }
+  .month .d.other { opacity:.3; }
+  .agenda { flex:1; overflow:hidden; min-height:0; display:flex; flex-direction:column; }
+  #agenda { flex:1; min-height:0; overflow-y:auto; scrollbar-width:thin; scrollbar-color:rgba(255,255,255,.35) transparent; -webkit-overflow-scrolling:touch; }
+  .cal h3 { display:flex; align-items:center; gap:6px; }
+  .cal h3 .ttl { flex:1; }
+  .cal h3 .btn { font-size:14px; padding:4px 12px; }
+  .month { touch-action:pan-y; }
+  .ev { display:flex; gap:12px; padding:7px 0; border-bottom:1px solid rgba(255,255,255,.1); font-size:15px; }
+  .ev .t { width:92px; color:var(--dim); flex:none; font-size:13px; padding-top:2px; }
+  .bottom { grid-column:1 / -1; display:flex; gap:20px; align-items:stretch; }
+  .news { flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center; }
+  .news small { color:var(--dim); text-transform:uppercase; letter-spacing:1px; font-size:11px; }
+  #headline { font-size:clamp(16px,2vw,26px); margin-top:6px; transition:opacity .5s; }
+  .music { width:min(420px,45%); display:flex; gap:14px; align-items:center; }
+  .music img { width:72px; height:72px; border-radius:10px; object-fit:cover; background:#222; }
+  .music .meta { min-width:0; flex:1; }
+  .music .title { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .music .artist { color:var(--dim); font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .ctrl button, .btn { background:rgba(255,255,255,.15); border:0; color:#fff; border-radius:999px;
+    padding:8px 14px; font-size:16px; cursor:pointer; }
+  .ctrl { display:flex; gap:6px; margin-top:8px; }
+  .btn { font-size:14px; }
+  #yt { width:320px; height:180px; border:0; border-radius:12px; }
+  .toast { position:fixed; top:14px; right:14px; z-index:9; display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end; }
+  .weather-wrap { zoom: var(--wscale, 1); }
+  .cal, .agenda { zoom: var(--cscale, 1); }
+  #headline a { color:inherit; text-decoration:none; border-bottom:1px solid rgba(255,255,255,.35); }
+  #headline a:hover { border-bottom-color:#fff; }
+  .gear { position:fixed; bottom:10px; left:10px; z-index:20; width:36px; height:36px; padding:0;
+    background:rgba(0,0,0,.35); opacity:.5; font-size:18px; }
+  .gear:hover { opacity:1; }
+  .settings { position:fixed; bottom:54px; left:10px; z-index:20; width:260px; display:none;
+    background:rgba(10,12,18,.85); backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px);
+    border-radius:16px; padding:16px 18px; font-size:14px; }
+  .settings.open { display:block; }
+  .settings h4 { font-weight:600; margin-bottom:12px; }
+  .settings label { display:block; margin-bottom:12px; color:var(--dim); }
+  .settings label span { float:right; color:#fff; }
+  .settings input[type=range] { width:100%; margin-top:6px; }
+  .settings .reset { margin-top:2px; }
+  .editing [data-box] { outline:2px dashed rgba(255,255,255,.7); cursor:grab; touch-action:none; user-select:none; -webkit-user-select:none; }
+  .editing [data-box] * { pointer-events:none; }
+  [data-box].dragging { cursor:grabbing; z-index:15; position:relative; box-shadow:0 12px 40px rgba(0,0,0,.5); }
+  .settings .row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px; }
+  .settings select { width:100%; margin-top:6px; padding:6px 8px; border-radius:8px; border:0;
+    background:rgba(255,255,255,.15); color:#fff; font-size:14px; }
+  .settings option { color:#111; }
+  .settings { max-height:calc(100vh - 80px); overflow:auto; }
+  .settings input[type=text] { width:100%; margin-top:6px; padding:6px 8px; border-radius:8px; border:0;
+    background:rgba(255,255,255,.15); color:#fff; font-size:12px; }
+  .editing [data-box] { position:relative; }
+  .editing [data-box]::after { content:""; position:absolute; right:7px; bottom:7px; width:14px; height:14px;
+    border-right:3px solid #fff; border-bottom:3px solid #fff; border-radius:2px; opacity:.9; }
+  /* calendar month grid with event chips */
+  .cal { display:flex; flex-direction:column; flex:2; min-height:0; }
+  .month { flex:1; min-height:0; gap:3px; }
+  .month .d { text-align:left; padding:3px 4px; overflow:hidden; min-height:0; font-size:11px;
+    background:rgba(255,255,255,.06); border-radius:8px; }
+  .month .d.today { background:rgba(255,255,255,.18); color:#fff; font-weight:400; }
+  .month .d.has::after { display:none; }
+  .month .d.other { background:none; }
+  .month .num { font-size:12px; opacity:.85; margin-bottom:2px; }
+  .month .d.today .num { display:inline-block; background:#fff; color:#111; border-radius:999px; padding:0 6px; font-weight:600; opacity:1; }
+  .chip { font-size:10.5px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+    padding:1px 4px; margin-top:2px; border-radius:4px; background:rgba(255,255,255,.12); }
+  .chip.all { background:rgba(102,204,255,.45); }
+  .more { font-size:10px; color:var(--dim); margin-top:2px; }
+  /* no fills inside the boxes: thin outlines instead */
+  .month .d { background:none; border:1px solid rgba(255,255,255,.15); }
+  .month .d.other { border-color:transparent; }
+  .month .d.today { background:none; border-color:#fff; }
+  .forecast div { background:none; border:1px solid rgba(255,255,255,.15); }
+  .chip { font-size:12px; }
+  .month .d { font-size:12px; }
+  /* adjustable text sizes (⚙ settings) */
+  .cal h3 { font-size:calc(18px * var(--calfont,1)); }
+  .month .h { font-size:calc(12px * var(--calfont,1)); }
+  .month .num { font-size:calc(12px * var(--calfont,1)); }
+  .month .d.today .num { padding:0 calc(6px * var(--calfont,1)); }
+  .chip { font-size:calc(12px * var(--calfont,1)); }
+  .more { font-size:calc(10px * var(--calfont,1)); }
+  .agenda h3 { font-size:calc(18px * var(--agfont,1)); }
+  /* wrapped text + tappable days */
+  .chip { white-space:normal; overflow:visible; text-overflow:clip; overflow-wrap:anywhere; }
+  .month .d { overflow-y:auto; scrollbar-width:none; cursor:pointer; }
+  .month .d::-webkit-scrollbar { display:none; }
+  .month .d.sel { border-color:#6cf; box-shadow:0 0 0 1px #6cf inset; }
+  .agenda h3 .btn { font-size:12px; padding:3px 10px; margin-left:8px; vertical-align:middle; }
+  .ev { font-size:calc(15px * var(--agfont,1)); }
+  .ev .t { font-size:calc(13px * var(--agfont,1)); width:calc(92px * var(--agfont,1)); }
+  @media (max-width:800px) {
+    .grid { grid-template-columns:1fr; overflow:auto; }
+    html,body { overflow:auto; }
+    .bottom { flex-direction:column; } .music { width:100%; }
+  }
+</style>
+</head>
+<body>
+<div class="bg" id="bgA"></div><div class="bg" id="bgB"></div><div class="shade"></div>
+
+<div class="toast" id="toast"></div>
+
+<button class="btn gear" id="gear" title="Settings">⚙</button>
+<div class="settings" id="settings">
+  <h4>Settings</h4>
+  <label>Google client ID
+    <input type="text" id="gClient" placeholder="123456-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false"></label>
+  <div class="row" style="margin-bottom:4px">
+    <button class="btn" id="gConnect">Connect Google</button>
+    <button class="btn" id="gSignout">Sign out</button>
+  </div>
+  <div id="gStatus" style="margin-bottom:4px;color:var(--dim)">Not connected</div>
+  <div id="syncStatus" style="margin-bottom:14px;color:var(--dim);font-size:12px">Settings are saved on this device. Connect Google to save them to your account.</div>
+  <label>Weather city
+    <input type="text" id="cityIn" placeholder="e.g. Melbourne, or Perth, Australia" autocomplete="off" spellcheck="false"></label>
+  <div class="row" style="margin-bottom:4px">
+    <button class="btn" id="citySave">Update weather</button>
+    <select id="unitSel" style="width:auto;margin:0"><option value="celsius">°C</option><option value="fahrenheit">°F</option></select>
+  </div>
+  <div id="cityMsg" style="margin-bottom:14px;color:var(--dim);font-size:12px"></div>
+  <label>Music
+    <select id="musicSel"><option value="youtube">YouTube</option><option value="spotify">Spotify</option><option value="none">Off</option></select></label>
+  <label>YouTube playlist ID or link
+    <input type="text" id="ytId" autocomplete="off" spellcheck="false"></label>
+  <label>Spotify client ID
+    <input type="text" id="spId" autocomplete="off" spellcheck="false"></label>
+  <div class="row" style="margin-bottom:6px"><button class="btn" id="spSave">Save music</button></div>
+  <div style="font-size:12px;color:var(--dim);margin-bottom:14px;word-break:break-all">Spotify redirect URI to add in your Spotify app:<br><span id="redirUri" style="color:#fff"></span></div>
+  <label>Weather size <span id="wVal"></span>
+    <input type="range" id="wRange" min="0.3" max="1.6" step="0.1"></label>
+  <label>Calendar size <span id="cVal"></span>
+    <input type="range" id="cRange" min="0.6" max="1.6" step="0.1"></label>
+  <label>Calendar text size <span id="cfVal"></span>
+    <input type="range" id="cfRange" min="0.7" max="2" step="0.1"></label>
+  <label>Planner text size <span id="afVal"></span>
+    <input type="range" id="afRange" min="0.7" max="2" step="0.1"></label>
+  <label>Box background <span id="bVal"></span>
+    <input type="range" id="bRange" min="0" max="0.8" step="0.05"></label>
+  <label>Photo strength <span id="pVal"></span>
+    <input type="range" id="pRange" min="0.2" max="1" step="0.05"></label>
+  <label>Change photo every
+    <select id="slideSel">
+      <option value="10">10 seconds</option><option value="30">30 seconds</option>
+      <option value="60">1 minute</option><option value="300">5 minutes</option>
+      <option value="900">15 minutes</option><option value="1800">30 minutes</option>
+      <option value="3600">1 hour</option>
+    </select></label>
+  <div class="row">
+    <button class="btn" id="nextPhoto">Next photo</button>
+    <button class="btn" id="repick">Choose photos</button>
+  </div>
+  <div class="row">
+    <button class="btn" id="editToggle">Move boxes</button>
+    <button class="btn" id="resetLayout">Reset layout</button>
+    <button class="btn" id="resetSettings">Reset sizes</button>
+  </div>
+</div>
+
+<div class="grid">
+  <section class="card left" data-box="weather">
+    <div>
+      <div id="clock">--:--</div>
+      <div id="date"></div>
+    </div>
+    <div class="weather-wrap">
+      <div class="weather">
+        <div class="big" id="wIcon"></div>
+        <div><div class="temp" id="wTemp">--°</div><div class="sub" id="wSub"></div></div>
+      </div>
+      <div class="forecast" id="forecast"></div>
+    </div>
+  </section>
+
+  <section class="right">
+    <div class="card cal" data-box="calendar"><h3 id="monthTitle"></h3><div class="month" id="month"></div></div>
+    <div class="card agenda" data-box="agenda"><h3 id="agTitle">Coming up</h3><div id="agenda"><div class="ev"><div class="t"></div>Connect Google to see events</div></div></div>
+  </section>
+
+  <section class="bottom">
+    <div class="card news" data-box="news"><small id="newsSrc">News</small><div id="headline">Loading headlines…</div></div>
+    <div class="card music" id="music" data-box="music"></div>
+  </section>
+</div>
+
+<script>
+/* ============ CONFIG — edit this block ============ */
+const CONFIG = {
+  // Google Cloud OAuth "Web application" client ID (see README). Needs Calendar API + Photos Picker API enabled.
+  googleClientId: "615225196818-cjqrotoq3s0b53s6iar9c763jid5m32p.apps.googleusercontent.com",
+  calendarIds: ["primary"],           // add more calendar IDs if you like
+
+  city: "Sydney",                     // used for weather
+  units: "celsius",                   // "celsius" | "fahrenheit"
+
+  // Any RSS feed. Fetched through the free rss2json service.
+  newsFeed: "https://www.abc.net.au/news/feed/51120/rss.xml",
+  newsLabel: "ABC News",
+
+  music: "youtube",                   // "youtube" | "spotify" | "none"
+  youtubePlaylistId: "PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI", // replace with any playlist ID
+  spotifyClientId: "YOUR_SPOTIFY_CLIENT_ID",
+
+  // Fallback backgrounds used until you pick Google Photos (optional image URLs)
+  fallbackImages: [],
+  slideSeconds: 60,                   // default; can be changed in the ⚙ settings
+};
+/* ================================================== */
+
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2, "0");
+// These preferences are also saved to the signed-in Google account (hidden app folder in Drive) so every device matches
+const SYNC_KEYS = ["settings","layout","city","units","musicsrc","ytid"];
+const store = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k,v){
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+      if (SYNC_KEYS.includes(k)){ localStorage.setItem("syncUpdated", String(Date.now())); scheduleSync(); }
+    } catch {}
+  }
+};
+// When the default Google client ID in CONFIG changes, drop any older ID saved in this browser (and its sign-in) once
+try {
+  if (store.get("gclient_cfg") !== CONFIG.googleClientId){
+    const old = store.get("gclient");
+    if (old && old !== CONFIG.googleClientId){ localStorage.removeItem("gclient"); localStorage.removeItem("gtoken"); }
+    store.set("gclient_cfg", CONFIG.googleClientId);
+  }
+} catch(e){}
+// Spotify redirect address: same whether opened from the browser or the installed app (/ and /index.html count as one)
+const spRedirect = () => location.origin + location.pathname.replace(/index\.html$/, "");
+function addButton(label, fn){
+  const b = document.createElement("button"); b.className="btn"; b.textContent=label; b.onclick=fn;
+  $("#toast").appendChild(b); return b;
+}
+
+/* ---------- Clock ---------- */
+function tickClock(){
+  const d = new Date();
+  $("#clock").textContent = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  $("#date").textContent = d.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long",year:"numeric"});
+}
+tickClock(); setInterval(tickClock, 1000);
+
+/* ---------- Weather (Open-Meteo, no key) ---------- */
+const WX = c => c===0?"☀️":c<=2?"🌤️":c===3?"☁️":c<=48?"🌫️":c<=57?"🌦️":c<=67?"🌧️":c<=77?"❄️":c<=82?"🌧️":c<=86?"🌨️":"⛈️";
+// City chosen in ⚙ settings takes priority over CONFIG.city. Accepts "Perth" or "Perth, Australia" / "Richmond, Virginia".
+const cityName = () => (store.get("city") || CONFIG.city || "").trim();
+async function geocode(q){
+  const parts = q.split(",").map(s => s.trim()).filter(Boolean);
+  const g = await (await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(parts[0])}&count=10`)).json();
+  const res = g.results || [];
+  if (parts.length > 1){
+    const want = parts.slice(1).join(" ").toLowerCase();
+    const hit = res.find(r => [r.country, r.country_code, r.admin1].some(v => v && want.includes(v.toLowerCase())));
+    if (hit) return hit;
+  }
+  return res[0] || null;
+}
+async function loadWeather(){
+  try {
+    const city = cityName();
+    let loc = store.get("geo:"+city);
+    if (!loc){
+      loc = await geocode(city);
+      if (!loc){ $("#wSub").textContent = `Couldn't find "${city}"`; return; }
+      store.set("geo:"+city, loc);
+    }
+    const u = (store.get("units") || CONFIG.units)==="fahrenheit" ? "&temperature_unit=fahrenheit" : "";
+    const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&current=temperature_2m,apparent_temperature,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto${u}`)).json();
+    $("#wIcon").textContent = WX(w.current.weather_code);
+    $("#wTemp").textContent = Math.round(w.current.temperature_2m) + "°";
+    $("#wSub").textContent = `${loc.name}${loc.admin1 ? ", " + loc.admin1 : ""} · feels like ${Math.round(w.current.apparent_temperature)}°`;
+    $("#forecast").innerHTML = w.daily.time.slice(1,6).map((t,i)=>{
+      const day = new Date(t+"T12:00").toLocaleDateString(undefined,{weekday:"short"});
+      return `<div>${day}<span>${WX(w.daily.weather_code[i+1])}</span>${Math.round(w.daily.temperature_2m_max[i+1])}° / ${Math.round(w.daily.temperature_2m_min[i+1])}°</div>`;
+    }).join("");
+  } catch(e){ $("#wSub").textContent = "Weather unavailable"; }
+}
+loadWeather(); setInterval(loadWeather, 15*60*1000);
+
+/* ---------- News (RSS via rss2json) ---------- */
+let headlines = [], hi = 0, newsPausedUntil = 0;
+async function loadNews(){
+  try {
+    const r = await (await fetch("https://api.rss2json.com/v1/api.json?rss_url="+encodeURIComponent(CONFIG.newsFeed))).json();
+    headlines = (r.items||[]).map(i=>({ title:i.title, link:i.link })).slice(0,15);
+    $("#newsSrc").textContent = CONFIG.newsLabel;
+  } catch(e){ $("#headline").textContent = "News unavailable"; }
+}
+function rotateNews(){
+  if(!headlines.length || Date.now() < newsPausedUntil) return;
+  const el = $("#headline"); el.style.opacity = 0;
+  setTimeout(()=>{
+    const h = headlines[hi++ % headlines.length];
+    el.textContent = "";
+    const a = document.createElement("a");
+    a.textContent = h.title; a.href = h.link; a.target = "_blank"; a.rel = "noopener noreferrer";
+    el.appendChild(a); el.style.opacity = 1;
+  }, 500);
+}
+// Pause rotation while the pointer/finger is on the headline so the tap lands on the right story
+["mouseenter","touchstart","pointerdown"].forEach(ev =>
+  $("#headline").addEventListener(ev, () => { newsPausedUntil = Date.now() + 10000; }, { passive:true }));
+loadNews().then(rotateNews); setInterval(loadNews, 20*60*1000); setInterval(rotateNews, 9000);
+
+/* ---------- Display settings (saved in this browser) ---------- */
+const DEFAULTS = { bgop:0.6, wscale:1, cscale:1.5, calfont:1, agfont:1, alpha:0, slide:CONFIG.slideSeconds };
+let settings = { ...DEFAULTS, ...(store.get("settings")||{}) };
+function applySettings(){
+  document.documentElement.style.setProperty("--wscale", settings.wscale);
+  document.documentElement.style.setProperty("--cscale", settings.cscale);
+  document.documentElement.style.setProperty("--calfont", settings.calfont);
+  document.documentElement.style.setProperty("--agfont", settings.agfont);
+  $("#cfRange").value = settings.calfont; $("#afRange").value = settings.agfont;
+  $("#cfVal").textContent = Math.round(settings.calfont*100)+"%";
+  $("#afVal").textContent = Math.round(settings.agfont*100)+"%";
+  document.documentElement.style.setProperty("--bgop", settings.bgop);
+  $("#pRange").value = settings.bgop; $("#pVal").textContent = Math.round(settings.bgop*100)+"%";
+  document.documentElement.style.setProperty("--cardalpha", settings.alpha);
+  document.documentElement.style.setProperty("--cardblur", settings.alpha > 0 ? "14px" : "0px");
+  $("#bRange").value = settings.alpha;
+  $("#bVal").textContent = settings.alpha > 0 ? Math.round(settings.alpha*100)+"%" : "None";
+  $("#wRange").value = settings.wscale; $("#cRange").value = settings.cscale;
+  $("#slideSel").value = String(settings.slide);
+  $("#wVal").textContent = Math.round(settings.wscale*100)+"%";
+  $("#cVal").textContent = Math.round(settings.cscale*100)+"%";
+}
+$("#wRange").oninput = e => { settings.wscale = +e.target.value; store.set("settings", settings); applySettings(); };
+$("#cRange").oninput = e => { settings.cscale = +e.target.value; store.set("settings", settings); applySettings(); };
+$("#pRange").oninput = e => { settings.bgop = +e.target.value; store.set("settings", settings); applySettings(); };
+$("#cfRange").oninput =e => { settings.calfont = +e.target.value; store.set("settings", settings); applySettings(); };
+$("#afRange").oninput = e => { settings.agfont = +e.target.value; store.set("settings", settings); applySettings(); };
+$("#bRange").oninput =e => { settings.alpha = +e.target.value; store.set("settings", settings); applySettings(); };
+$("#resetSettings").onclick = () => { settings = { ...DEFAULTS }; store.set("settings", settings); applySettings(); };
+$("#gear").onclick = () => $("#settings").classList.toggle("open");
+$("#slideSel").onchange = e => { settings.slide = +e.target.value; store.set("settings", settings); scheduleBg(); };
+$("#nextPhoto").onclick = () => { nextBg(); scheduleBg(); };
+$("#gClient").value = store.get("gclient") || (CONFIG.googleClientId.startsWith("YOUR_") ? "" : CONFIG.googleClientId);
+$("#redirUri").textContent = spRedirect();
+$("#cityIn").value = cityName();
+$("#unitSel").value = store.get("units") || CONFIG.units;
+$("#citySave").onclick = async () => {
+  const q = $("#cityIn").value.trim(), msg = $("#cityMsg");
+  if (!q){ msg.textContent = "Type a city name first."; return; }
+  msg.textContent = "Looking up…";
+  try {
+    const loc = await geocode(q);
+    if (!loc){ msg.textContent = `Couldn't find "${q}". Try adding the country, e.g. "Richmond, Australia".`; return; }
+    store.set("geo:"+q, loc); store.set("city", q); store.set("units", $("#unitSel").value);
+    msg.textContent = `Showing ${loc.name}${loc.admin1 ? ", " + loc.admin1 : ""}, ${loc.country || ""}`;
+    loadWeather();
+  } catch(e){ msg.textContent = "Lookup failed. Check your connection and try again."; }
+};
+$("#unitSel").onchange = () => { store.set("units", $("#unitSel").value); loadWeather(); };
+$("#musicSel").value = store.get("musicsrc") || CONFIG.music;
+$("#ytId").value = store.get("ytid") || CONFIG.youtubePlaylistId;
+$("#spId").value = store.get("spid") || (CONFIG.spotifyClientId.startsWith("YOUR_") ? "" : CONFIG.spotifyClientId);
+$("#spSave").onclick = () => {
+  const yt = $("#ytId").value.trim(), m = yt.match(/[?&]list=([^&]+)/);
+  store.set("musicsrc", $("#musicSel").value); store.set("ytid", m ? m[1] : yt); store.set("spid", $("#spId").value.trim());
+  location.reload();
+};
+$("#gConnect").onclick = () => {
+  const id = $("#gClient").value.trim();
+  if (!id) { alert("Paste your Google client ID first."); return; }
+  if (id !== gClientId()) { store.set("gclient", id); location.reload(); return; }   // reload so Google starts with the new ID, then click Connect again
+  if (!tokenClient) { alert("Google is still loading. Try again in a moment."); return; }
+  tokenClient.requestAccessToken({ prompt: "consent" });
+};
+$("#gSignout").onclick = () => {
+  try { if (gToken) google.accounts.oauth2.revoke(gToken); } catch(e){}
+  store.set("gtoken", null); gToken = null; gReady = false; updateGoogleUI();
+};
+$("#repick").onclick = () => { if (gReady) startPicker(); else alert("Connect Google first (button at top right)."); };
+
+/* ---------- Movable boxes (positions saved in this browser) ---------- */
+let layout = store.get("layout") || {};
+const boxes = document.querySelectorAll("[data-box]");
+// CSS zoom also scales transforms, so divide by the box's zoom to keep movement 1:1 with the pointer
+const zoomOf = b => (b.classList.contains("cal") || b.classList.contains("agenda")) ? settings.cscale : 1;
+function applyLayout(){
+  boxes.forEach(b => {
+    const p = layout[b.dataset.box], z = zoomOf(b);
+    b.style.transform = p && (p.x || p.y) ? `translate(${p.x/z}px, ${p.y/z}px)` : "";
+    const sized = p && p.w && p.h;
+    b.style.width = sized ? p.w+"px" : "";
+    b.style.height = sized ? p.h+"px" : "";
+    b.style.flex = sized ? "none" : "";
+    b.style.overflow = sized ? "hidden" : "";
+  });
+}
+let drag = null;
+const nearCorner = (b, e) => { const r = b.getBoundingClientRect(); return e.clientX > r.right-32 && e.clientY > r.bottom-32; };
+boxes.forEach(b => {
+  b.addEventListener("pointerdown", e => {
+    if (!document.body.classList.contains("editing")) return;
+    const id = b.dataset.box, p = layout[id] || {}, z = zoomOf(b), r = b.getBoundingClientRect();
+    drag = { b, resize: nearCorner(b, e), sx:e.clientX, sy:e.clientY, ox:p.x||0, oy:p.y||0, z, ow:r.width/z, oh:r.height/z };
+    b.setPointerCapture(e.pointerId); b.classList.add("dragging"); e.preventDefault();
+  });
+  b.addEventListener("pointermove", e => {
+    if (!document.body.classList.contains("editing")) return;
+    if (!drag || drag.b !== b){ b.style.cursor = nearCorner(b, e) ? "nwse-resize" : ""; return; }
+    const id = b.dataset.box, p = layout[id] || {};
+    if (drag.resize){
+      layout[id] = { ...p, x:drag.ox, y:drag.oy,
+        w: Math.max(140, drag.ow + (e.clientX-drag.sx)/drag.z), h: Math.max(90, drag.oh + (e.clientY-drag.sy)/drag.z) };
+    } else {
+      layout[id] = { ...p, x: drag.ox + e.clientX - drag.sx, y: drag.oy + e.clientY - drag.sy };
+    }
+    applyLayout();
+  });
+  const end = () => { if (!drag || drag.b !== b) return; b.classList.remove("dragging"); store.set("layout", layout); drag = null; };
+  b.addEventListener("pointerup", end); b.addEventListener("pointercancel", end);
+});
+$("#editToggle").onclick = () => {
+  const on = document.body.classList.toggle("editing");
+  $("#editToggle").textContent = on ? "Done moving" : "Move boxes";
+};
+$("#resetLayout").onclick = () => { layout = {}; store.set("layout", layout); applyLayout(); };
+const _apply = applySettings;
+applySettings = function(){ _apply(); applyLayout(); };
+applySettings();
+
+/* ---------- Google auth (Identity Services token flow) ---------- */
+const SCOPES = "https://www.googleapis.com/auth/calendar.readonly https://www.googleapis.com/auth/photospicker.mediaitems.readonly https://www.googleapis.com/auth/drive.appdata";
+const TOKEN_VER = 2;   // bump when SCOPES change, so older sign-ins are replaced by one that asks for the new permission
+let gToken = null, tokenClient = null, gReady = false, gWaiters = [];
+function saveToken(resp){
+  gToken = resp.access_token;
+  store.set("gtoken", { t: gToken, exp: Date.now() + (resp.expires_in-120)*1000, v: TOKEN_VER });
+}
+// A client ID saved from the ⚙ panel takes priority over the one in CONFIG
+const gClientId = () => (store.get("gclient") || CONFIG.googleClientId || "").trim();
+function updateGoogleUI(){
+  $("#gStatus").textContent = gReady ? "Connected ✓" : "Not connected";
+  $("#gConnect").textContent = gReady ? "Reconnect Google" : "Connect Google";
+}
+// Staying signed in: Google tokens last about an hour. We renew them silently; if the browser blocks that
+// (it needs a tap), show one reconnect button, and let ANY tap on the screen finish the sign-in.
+let reauthBtn = null, reauthHandler = null;
+function trySilent(){ try { tokenClient.requestAccessToken({ prompt:"" }); } catch(e){ needTap(); } }
+function clearReauth(){
+  if (reauthBtn){ reauthBtn.remove(); reauthBtn = null; }
+  if (reauthHandler){ document.removeEventListener("pointerdown", reauthHandler, true); reauthHandler = null; }
+}
+function needTap(){
+  if (reauthBtn) return;
+  reauthBtn = addButton("Tap to reconnect Google", () => {});
+  reauthHandler = () => { clearReauth(); trySilent(); };
+  document.addEventListener("pointerdown", reauthHandler, true);
+}
+function initGoogle(){
+  if (!gClientId() || gClientId().startsWith("YOUR_")) { addButton("Set Google client ID", ()=>$("#settings").classList.add("open")); return; }
+  const s = document.createElement("script");
+  s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+  s.onload = () => {
+    tokenClient = google.accounts.oauth2.initTokenClient({
+      client_id: gClientId(), scope: SCOPES,
+      callback: resp => { if (resp.access_token){ clearReauth(); saveToken(resp); gReady = true; gWaiters.splice(0).forEach(f=>f()); onGoogleReady(); } else needTap(); },
+      error_callback: () => needTap()   // browser blocked the silent sign-in popup: ask for one tap instead
+    });
+    let saved = store.get("gtoken");
+    if (saved && saved.v !== TOKEN_VER){ store.set("gtoken", null); saved = null; }   // older sign-in lacks the settings-sync permission
+    if (saved && saved.exp > Date.now()){ gToken = saved.t; gReady = true; onGoogleReady(); }
+    else if (saved){ needTap(); trySilent(); }   // returning user: sign back in without a visit to the settings
+    else { const b = addButton("Connect Google", ()=>{ tokenClient.requestAccessToken({prompt:"consent"}); b.remove(); }); }
+    // refresh a few minutes before the 1-hour token runs out, and again whenever the screen wakes up
+    setInterval(()=>{ const s2 = store.get("gtoken"); if (s2 && s2.exp - Date.now() < 5*60*1000) trySilent(); }, 4*60*1000);
+    document.addEventListener("visibilitychange", () => {
+      const s2 = store.get("gtoken");
+      if (document.visibilityState === "visible" && s2 && s2.exp - Date.now() < 60*1000){ gReady = false; trySilent(); }
+    });
+  };
+  document.head.appendChild(s);
+}
+const gfetch = (url, opt={}) => fetch(url, { ...opt, headers: { Authorization: "Bearer "+gToken, ...(opt.headers||{}) } });
+function onGoogleReady(){ updateGoogleUI(); loadCalendar(); initPhotos(); syncDown(); }
+
+/* ---------- Save settings to the Google account (Drive "appDataFolder": a hidden folder only this app can see) ---------- */
+const SYNC_FILE = "dashboard-settings.json";
+let syncReady = false, syncStarted = false, syncTimer = null, syncFileId = null;
+const syncSnapshot = () => { const o = {}; SYNC_KEYS.forEach(k => { const v = store.get(k); if (v !== null && v !== undefined) o[k] = v; }); return o; };
+const setSyncStatus = t => { const el = $("#syncStatus"); if (el) el.textContent = t; };
+async function driveFind(){
+  const r = await gfetch(`https://www.googleapis.com/drive/v3/files?spaces=appDataFolder&q=${encodeURIComponent("name='"+SYNC_FILE+"'")}&fields=files(id)`);
+  if (!r.ok) throw new Error("find " + r.status);
+  const j = await r.json(); return j.files && j.files[0] ? j.files[0].id : null;
+}
+async function drivePush(){
+  const upd = +localStorage.getItem("syncUpdated") || Date.now();
+  localStorage.setItem("syncUpdated", String(upd));
+  const body = JSON.stringify({ updated: upd, data: syncSnapshot() });
+  if (syncFileId){
+    const r = await gfetch(`https://www.googleapis.com/upload/drive/v3/files/${syncFileId}?uploadType=media`, { method:"PATCH", headers:{ "Content-Type":"application/json" }, body });
+    if (!r.ok) throw new Error("push " + r.status);
+  } else {
+    const b = "dash" + Math.random().toString(36).slice(2);
+    const multipart = `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name:SYNC_FILE, parents:["appDataFolder"] })}\r\n--${b}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${b}--`;
+    const r = await gfetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id", { method:"POST", headers:{ "Content-Type":"multipart/related; boundary="+b }, body: multipart });
+    if (!r.ok) throw new Error("create " + r.status);
+    syncFileId = (await r.json()).id;
+  }
+  setSyncStatus("Settings saved to your Google account ✓");
+}
+async function syncDown(){
+  if (syncStarted) return; syncStarted = true;
+  try {
+    syncFileId = await driveFind();
+    const localT = +localStorage.getItem("syncUpdated") || 0;
+    if (syncFileId){
+      const r = await gfetch(`https://www.googleapis.com/drive/v3/files/${syncFileId}?alt=media`);
+      if (!r.ok) throw new Error("read " + r.status);
+      const remote = await r.json();
+      if (remote.updated > localT){                  // the account has newer settings: use them here
+        const before = JSON.stringify(syncSnapshot());
+        SYNC_KEYS.forEach(k => { if (remote.data && k in remote.data) localStorage.setItem(k, JSON.stringify(remote.data[k])); else localStorage.removeItem(k); });
+        localStorage.setItem("syncUpdated", String(remote.updated));
+        if (JSON.stringify(syncSnapshot()) !== before){ location.reload(); return; }
+      } else if (localT > remote.updated){ await drivePush(); }   // this device has newer settings: save them
+    } else { await drivePush(); }                    // first device: save what's on screen now
+    syncReady = true; setSyncStatus("Settings saved to your Google account ✓");
+  } catch(e){
+    console.warn("sync", e); syncStarted = false;
+    setSyncStatus("Settings are only saved on this device. To save them to your Google account, enable the Drive API, add the drive.appdata scope, then tap Reconnect Google.");
+  }
+}
+function scheduleSync(){
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => { if (gReady && syncReady) drivePush().catch(() => setSyncStatus("Couldn't save to your Google account just now. It will retry on your next change.")); }, 1500);
+}
+
+/* ---------- Google Calendar ---------- */
+// Events from the last successful load are shown straight away, even before (or without) a Google sign-in
+let monthEvents = (store.get("eventsCache") || []).map(e => ({ ...e, start:new Date(e.start), end:new Date(e.end) }));
+// Monday of the current week (the calendar shows this week and next)
+const weekStart = () => { const d = new Date(); d.setHours(0,0,0,0); d.setDate(d.getDate() - ((d.getDay()+6)%7)); return d; };
+// Scroll the calendar by week (‹ Today ›, or swipe sideways). It snaps back to this week after 2 minutes untouched.
+let weekOffset = 0, snapTimer = null;
+const viewStart = () => { const d = weekStart(); d.setDate(d.getDate() + weekOffset*7); return d; };
+function moveWeeks(n){
+  weekOffset = n === 0 ? 0 : Math.max(-4, Math.min(10, weekOffset + n));
+  clearTimeout(snapTimer);
+  if (weekOffset) snapTimer = setTimeout(() => { weekOffset = 0; renderCalendar(); }, 120000);
+  renderCalendar();
+}
+async function loadCalendar(){
+  // load 4 weeks back and 12 weeks ahead so scrolling the calendar and the planner has events to show
+  const base = weekStart();
+  const start = new Date(base.getFullYear(), base.getMonth(), base.getDate()-28);
+  const end = new Date(base.getFullYear(), base.getMonth(), base.getDate()+84);
+  try {
+    const all = [];
+    for (const id of CONFIG.calendarIds){
+      const r = await gfetch(`https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(id)}/events?singleEvents=true&orderBy=startTime&maxResults=500&timeMin=${start.toISOString()}&timeMax=${end.toISOString()}`);
+      if (r.status === 401){ gReady = false; store.set("gtoken", null); updateGoogleUI(); needTap(); return; }   // token expired: keep showing saved events
+      if (!r.ok) throw new Error("Calendar HTTP " + r.status);
+      const j = await r.json(); all.push(...(j.items||[]));
+    }
+    monthEvents = all.map(e=>({ title:e.summary||"(no title)", allDay:!!e.start.date,
+      start:new Date(e.start.dateTime||e.start.date+"T00:00"), end:new Date(e.end.dateTime||e.end.date+"T00:00") }))
+      .sort((a,b)=>a.start-b.start);
+    store.set("eventsCache", monthEvents.map(e=>({ ...e, start:+e.start, end:+e.end })));
+  } catch(e){ console.warn(e); }
+  renderCalendar();
+}
+// Tap a day to list its events in the planner; tap it again (or wait a minute) to go back to "Coming up"
+let selectedDay = null, selTimer = null;
+function selectDay(key){
+  selectedDay = key; clearTimeout(selTimer);
+  if (key) selTimer = setTimeout(() => selectDay(null), 60000);
+  renderCalendar();
+}
+let swipeStart = null, swiped = false;
+$("#month").addEventListener("pointerdown", e => { swipeStart = { x:e.clientX, y:e.clientY }; swiped = false; });
+$("#month").addEventListener("pointerup", e => {
+  if (!swipeStart || document.body.classList.contains("editing")) return;
+  const dx = e.clientX - swipeStart.x, dy = e.clientY - swipeStart.y; swipeStart = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy)*1.5){ swiped = true; moveWeeks(dx < 0 ? 1 : -1); }   // swipe left = next week
+});
+$("#month").addEventListener("click", e => {
+  if (swiped){ swiped = false; return; }
+  const c = e.target.closest(".d[data-d]"); if (!c) return;
+  selectDay(selectedDay === c.dataset.d ? null : c.dataset.d);
+});
+$("#monthTitle").addEventListener("click", e => {
+  const b = e.target.closest("[data-nav]"); if (!b) return;
+  selectedDay = null; clearTimeout(selTimer);
+  moveWeeks(+b.dataset.nav);
+});
+function renderCalendar(){
+  const now = new Date(), ws = viewStart(), we = new Date(ws.getFullYear(), ws.getMonth(), ws.getDate()+14);
+  const fmt = d => d.toLocaleDateString(undefined,{day:"numeric",month:"short"});
+  $("#monthTitle").innerHTML = `<span class="ttl">${fmt(ws)} – ${fmt(new Date(we.getTime()-1))}</span>` +
+    `<button class="btn" data-nav="-1" aria-label="Previous week">‹</button>` +
+    `<button class="btn" data-nav="0">Today</button>` +
+    `<button class="btn" data-nav="1" aria-label="Next week">›</button>`;
+  const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+  const short = dt => dt.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}).replace(/\s/g,"").replace(":00","");
+  // group events by day (multi-day events appear on every day they cover)
+  const byDay = {}, monthEnd = we;
+  monthEvents.forEach(e=>{
+    let d = new Date(e.start.getFullYear(), e.start.getMonth(), e.start.getDate());
+    if (d < ws) d = new Date(ws);
+    const last = e.end > e.start ? new Date(e.end.getTime()-1) : e.start;
+    while (d <= last && d < monthEnd){
+      (byDay[d.toDateString()] = byDay[d.toDateString()] || []).push(e);
+      d = new Date(d.getFullYear(), d.getMonth(), d.getDate()+1);
+    }
+  });
+  let h = ["M","T","W","T","F","S","S"].map(d=>`<div class="h">${d}</div>`).join("");
+  for (let i=0; i<14; i++){
+    const dt = new Date(ws.getFullYear(), ws.getMonth(), ws.getDate()+i), d = dt.getDate(), list = byDay[dt.toDateString()] || [];
+    const key = dt.toDateString();
+    const chips = list.slice(0,6).map(ev=>`<div class="chip${ev.allDay?" all":""}">${ev.allDay?"":short(ev.start)+" "}${esc(ev.title)}</div>`).join("");
+    const more = list.length>6 ? `<div class="more">+${list.length-6} more</div>` : "";
+    const label = d + ((d===1 || i===0) ? " " + dt.toLocaleDateString(undefined,{month:"short"}) : "");
+    h += `<div class="d${key===now.toDateString()?" today":""}${key===selectedDay?" sel":""}" data-d="${key}"><div class="num">${label}</div>${chips}${more}</div>`;
+  }
+  $("#month").innerHTML = h;
+  $("#month").style.gridTemplateRows = `auto repeat(2, minmax(0,1fr))`;
+  if (selectedDay){
+    const list = byDay[selectedDay] || [];
+    const sd = new Date(selectedDay);
+    $("#agTitle").innerHTML = `${sd.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"})}<button class="btn" id="agClear">Show upcoming</button>`;
+    $("#agClear").onclick = () => selectDay(null);
+    $("#agenda").innerHTML = list.length ? list.map(e=>{
+      const time = e.allDay ? "All day" : short(e.start) + (e.end > e.start ? " – " + short(e.end) : "");
+      return `<div class="ev"><div class="t">${time}</div><div>${esc(e.title)}</div></div>`;
+    }).join("") : `<div class="ev"><div class="t"></div>No events this day</div>`;
+    return;
+  }
+  $("#agTitle").textContent = "Coming up";
+  const upcoming = monthEvents.filter(e=>e.end>=now).slice(0,60);   // scrollable list
+  $("#agenda").innerHTML = upcoming.length ? upcoming.map(e=>{
+    const day = e.start.toDateString()===now.toDateString() ? "Today" : e.start.toLocaleDateString(undefined,{weekday:"short",day:"numeric"});
+    const time = e.allDay ? "All day" : e.start.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+    return `<div class="ev"><div class="t">${day}<br>${time}</div><div>${e.title.replace(/</g,"&lt;")}</div></div>`;
+  }).join("") : `<div class="ev"><div class="t"></div>${gReady?"Nothing coming up":"Connect Google to see events"}</div>`;
+}
+renderCalendar(); setInterval(()=>{ if(gReady) loadCalendar(); else renderCalendar(); }, 10*60*1000);
+
+/* ---------- Google Photos (Picker API) ----------
+   Google no longer lets apps browse a whole library. You pick photos/albums once
+   in Google's own picker; this page then cycles through that selection. */
+let photoKeys = [];          // keys of photos saved in this browser's cache (they survive reloads)
+let pickerSession = store.get("pickerSession");
+async function loadCachedPhotos(){
+  try {
+    const c = await caches.open("dash-photos");
+    photoKeys = (await c.keys()).map(k => new URL(k.url).pathname).sort(()=>Math.random()-.5);
+  } catch(e){}
+  return photoKeys.length > 0;
+}
+const cacheReady = loadCachedPhotos();
+async function initPhotos(){
+  if (await cacheReady) return;                 // already have photos saved; use ⚙ → Choose photos to change them
+  if (pickerSession){ const ok = await loadPicked(pickerSession.id); if (ok) return; }
+  addButton("Choose Google Photos", startPicker);
+}
+async function startPicker(){
+  const r = await gfetch("https://photospicker.googleapis.com/v1/sessions", { method:"POST", headers:{ "Content-Type":"application/json" }, body:"{}" });
+  const s = await r.json();
+  window.open(s.pickerUri + "/autoclose", "_blank");
+  const interval = parseFloat(s.pollingConfig?.pollInterval) * 1000 || 5000;
+  const stop = Date.now() + (parseFloat(s.pollingConfig?.timeoutIn) * 1000 || 300000);
+  const poll = async () => {
+    if (Date.now() > stop) return;
+    const c = await (await gfetch("https://photospicker.googleapis.com/v1/sessions/"+s.id)).json();
+    if (c.mediaItemsSet){ pickerSession = { id:s.id }; store.set("pickerSession", pickerSession); loadPicked(s.id); $("#toast").innerHTML=""; }
+    else setTimeout(poll, interval);
+  };
+  setTimeout(poll, interval);
+}
+async function loadPicked(id){
+  try {
+    const items = []; let token = "";
+    do {
+      const r = await gfetch(`https://photospicker.googleapis.com/v1/mediaItems?sessionId=${id}&pageSize=100${token?"&pageToken="+token:""}`);
+      if (!r.ok) return false;
+      const j = await r.json(); items.push(...(j.mediaItems||[])); token = j.nextPageToken;
+    } while (token);
+    const imgs = items.filter(i=>i.type==="PHOTO" || (i.mediaFile?.mimeType||"").startsWith("image/"));
+    if (!imgs.length) return false;
+    // Google's image links expire after about an hour, so save up to 150 photos in this browser
+    const chosen = imgs.sort(()=>Math.random()-.5).slice(0,150);
+    const cache = await caches.open("dash-photos");
+    for (const k of await cache.keys()) await cache.delete(k);
+    photoKeys = []; photoIdx = 0;
+    const note = document.createElement("div"); note.className = "btn"; $("#toast").appendChild(note);
+    let next = 0, done = 0;
+    const worker = async () => {
+      while (next < chosen.length){
+        const i = next++;
+        try {
+          const r = await gfetch(chosen[i].mediaFile.baseUrl + "=w1920-h1080");
+          if (r.ok){ const key = "/p/"+i; await cache.put(key, new Response(await r.blob())); photoKeys.push(key); if (photoKeys.length === 1) nextBg(); }
+        } catch(e){}
+        note.textContent = `Saving photos ${++done}/${chosen.length}`;
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    note.remove();
+    return photoKeys.length > 0;
+  } catch(e){ return false; }
+}
+
+/* ---------- Background slideshow ---------- */
+let photoIdx = 0, front = "#bgA", fbIdx = 0, lastObj = null;
+const gradients = ["linear-gradient(135deg,#1e3c72,#2a5298)","linear-gradient(135deg,#355c7d,#c06c84)","linear-gradient(135deg,#0f2027,#2c5364)","linear-gradient(135deg,#614385,#516395)"];
+async function nextBg(){
+  let src = null;
+  if (photoKeys.length){
+    const key = photoKeys[photoIdx++ % photoKeys.length];
+    try {
+      const r = await (await caches.open("dash-photos")).match(key);
+      if (r){
+        const u = URL.createObjectURL(await r.blob()); src = `url(${u})`;
+        if (lastObj){ const o = lastObj; setTimeout(()=>URL.revokeObjectURL(o), 4000); }
+        lastObj = u;
+      }
+    } catch {}
+  } else if (CONFIG.fallbackImages.length){
+    src = `url(${CONFIG.fallbackImages[fbIdx++ % CONFIG.fallbackImages.length]})`;
+  } else { src = gradients[fbIdx++ % gradients.length]; }
+  if (!src) return;
+  const back = front==="#bgA" ? "#bgB" : "#bgA";
+  $(back).style.backgroundImage = src;
+  $(back).classList.add("show"); $(front).classList.remove("show"); front = back;
+}
+var bgTimer;
+function scheduleBg(){ clearInterval(bgTimer); bgTimer = setInterval(nextBg, settings.slide*1000); }
+cacheReady.then(() => { nextBg(); scheduleBg(); });
+
+/* ---------- Music ---------- */
+// IDs and source saved from the ⚙ panel take priority over CONFIG
+const musicSrc = () => store.get("musicsrc") || CONFIG.music;
+const spId = () => (store.get("spid") || CONFIG.spotifyClientId || "").trim();
+const ytId = () => store.get("ytid") || CONFIG.youtubePlaylistId;
+function initMusic(){
+  const box = $("#music");
+  if (musicSrc() === "none"){ box.style.display="none"; return; }
+  if (musicSrc() === "youtube"){
+    box.innerHTML = `<iframe id="yt" allow="autoplay; encrypted-media" allowfullscreen
+      src="https://www.youtube.com/embed/videoseries?list=${ytId()}&autoplay=0&loop=1"></iframe>`;
+    return;
+  }
+  initSpotify();
+}
+/* Spotify: PKCE login; controls whichever device is playing (play/pause needs Premium) */
+const SP_SCOPES = "user-read-playback-state user-modify-playback-state user-read-currently-playing";
+const redirect = spRedirect();
+const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+async function spLogin(){
+  const verifier = b64(crypto.getRandomValues(new Uint8Array(48)));
+  localStorage.setItem("sp_verifier", verifier);
+  const challenge = b64(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
+  location.href = "https://accounts.spotify.com/authorize?" + new URLSearchParams({
+    client_id:spId(), response_type:"code", redirect_uri:redirect, scope:SP_SCOPES,
+    code_challenge_method:"S256", code_challenge:challenge });
+}
+async function spToken(body){
+  const r = await fetch("https://accounts.spotify.com/api/token", { method:"POST",
+    headers:{ "Content-Type":"application/x-www-form-urlencoded" },
+    body:new URLSearchParams({ client_id:spId(), ...body }) });
+  const j = await r.json();
+  if (j.access_token){ store.set("sp", { a:j.access_token, r:j.refresh_token || (store.get("sp")||{}).r, exp:Date.now()+(j.expires_in-60)*1000 }); return true; }
+  return false;
+}
+async function spAccess(){
+  let s = store.get("sp"); if (!s) return null;
+  if (s.exp < Date.now()){ if(!(await spToken({ grant_type:"refresh_token", refresh_token:s.r }))) return null; s = store.get("sp"); }
+  return s.a;
+}
+async function spCall(path, method="GET"){
+  const a = await spAccess(); if (!a) return null;
+  const r = await fetch("https://api.spotify.com/v1/me/player"+path, { method, headers:{ Authorization:"Bearer "+a } });
+  return r.status===200 ? r.json() : null;
+}
+async function initSpotify(){
+  const box = $("#music");
+  if (!spId() || spId().startsWith("YOUR_")){
+    box.innerHTML = `<div class="artist">Add your Spotify client ID in ⚙ settings</div>`; return;
+  }
+  const qp = new URLSearchParams(location.search), code = qp.get("code");
+  if (qp.get("error")){ alert("Spotify: " + qp.get("error")); history.replaceState({}, "", location.pathname); }
+  if (code){
+    if (!(await spToken({ grant_type:"authorization_code", code, redirect_uri:redirect, code_verifier:localStorage.getItem("sp_verifier") })))
+      alert("Spotify sign-in failed. Check the client ID, and that the redirect URI in your Spotify app matches exactly.");
+    history.replaceState({}, "", location.pathname);
+  }
+  if (!store.get("sp")){
+    box.innerHTML = `<button class="btn" id="spBtn">Connect Spotify</button>`; $("#spBtn").onclick = spLogin; return;
+  }
+  box.innerHTML = `<img id="art" alt=""><div class="meta"><div class="title" id="trk">Nothing playing</div><div class="artist" id="art2">Start Spotify on any device</div>
+    <div class="ctrl"><button id="pv">⏮</button><button id="pp">⏯</button><button id="nx">⏭</button></div></div>`;
+  let playing = false;
+  $("#pv").onclick = async()=>{ await spCall("/previous","POST"); setTimeout(poll,600); };
+  $("#nx").onclick = async()=>{ await spCall("/next","POST"); setTimeout(poll,600); };
+  $("#pp").onclick = async()=>{ await spCall(playing?"/pause":"/play","PUT"); setTimeout(poll,600); };
+  async function poll(){
+    const s = await spCall("");
+    if (!s || !s.item) return;
+    playing = s.is_playing;
+    $("#trk").textContent = s.item.name;
+    $("#art2").textContent = s.item.artists.map(a=>a.name).join(", ");
+    $("#art").src = s.item.album.images[0]?.url || "";
+  }
+  poll(); setInterval(poll, 5000);
+}
+initMusic();
+
+/* ---------- Go ---------- */
+initGoogle();
+
+/* ---------- Installable app + keep the screen awake ---------- */
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(()=>{});
+let wakeLock = null;
+async function keepAwake(){ try { if ("wakeLock" in navigator) wakeLock = await navigator.wakeLock.request("screen"); } catch(e){} }
+keepAwake();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") keepAwake(); });
+</script>
+</body>
+</html>
