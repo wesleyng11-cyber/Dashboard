@@ -15,15 +15,15 @@
 <style>
   :root { --fg:#fff; --dim:rgba(255,255,255,.7); --card:rgba(10,12,18,.45); }
   * { box-sizing:border-box; margin:0; }
-  html,body { height:100%; overflow:hidden; background:#111; color:var(--fg);
+  html,body { height:100%; overflow:hidden; background:var(--basebg,#111); color:var(--fg);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
   .bg { position:fixed; inset:0; background-size:cover; background-position:center;
     opacity:0; transition:opacity 2s ease; }
   .bg.show { opacity:var(--bgop,.6); }   /* faded "watermark" look; adjustable in ⚙ */
-  .shade { position:fixed; inset:0; background:linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.15) 40%,rgba(0,0,0,.55)); }
+  .shade { position:fixed; inset:0; background:var(--shade, linear-gradient(180deg,rgba(0,0,0,.35),rgba(0,0,0,.15) 40%,rgba(0,0,0,.55))); }
   .grid { position:relative; height:100%; display:grid; gap:20px; padding:28px;
-    grid-template-columns: 1fr 1.1fr; grid-template-rows: 1fr auto; }
-  .right { order:-1; }   /* calendar column on the left, clock and weather on the right */
+    grid-template-columns: 1.5fr 1fr; grid-template-rows: minmax(0,1.4fr) minmax(0,1fr) auto;
+    grid-template-areas: "cal wx" "agenda wx" "bottom bottom"; }
   .card { background:rgba(10,12,18,var(--cardalpha,0)); backdrop-filter:blur(var(--cardblur,0px)); -webkit-backdrop-filter:blur(var(--cardblur,0px));
     border-radius:20px; padding:22px; text-shadow:0 1px 6px rgba(0,0,0,.65); }
   .left { display:flex; flex-direction:column; justify-content:space-between; min-height:0; }
@@ -134,6 +134,37 @@
   .agenda h3 .btn { font-size:12px; padding:3px 10px; margin-left:8px; vertical-align:middle; }
   .ev { font-size:calc(15px * var(--agfont,1)); }
   .ev .t { font-size:calc(13px * var(--agfont,1)); width:calc(92px * var(--agfont,1)); }
+  /* layout: calendar and planner are two separate boxes (move and size each on its own) */
+  .right { display:contents; }
+  .cal { grid-area:cal; } .agenda { grid-area:agenda; } .left { grid-area:wx; } .bottom { grid-area:bottom; }
+  .cal, .agenda { min-height:0; }
+  .cal { zoom:var(--cscale,1); flex:none; }
+  .agenda { zoom:var(--pscale,1); }
+  .left { justify-content:flex-start; }
+  .wx-row { display:flex; align-items:center; gap:28px; flex-wrap:wrap; }
+  .clockbox { flex:none; }
+  .weather { margin-top:0; }
+  .forecast { margin-top:18px; }
+  /* text colour and background options */
+  .card { background:rgba(var(--tint,10,12,18),var(--cardalpha,0)); text-shadow:var(--tshadow,0 1px 6px rgba(0,0,0,.65)); }
+  .cal, .agenda { background:rgba(var(--tint,10,12,18),max(var(--cardalpha,0),var(--calalpha,0)));
+    backdrop-filter:blur(var(--calblur,0px)); -webkit-backdrop-filter:blur(var(--calblur,0px)); }
+  .month .d { border-color:var(--line,rgba(255,255,255,.15)); }
+  .month .d.other { border-color:transparent; }
+  .month .d.today { border-color:var(--fg); }
+  .forecast div { border-color:var(--line,rgba(255,255,255,.15)); }
+  .ev { border-bottom-color:var(--line,rgba(255,255,255,.1)); }
+  .chip { background:var(--chipbg,rgba(255,255,255,.12)); }
+  .chip.all { background:var(--chipall,rgba(102,204,255,.45)); }
+  .cal h3 .btn, .music .ctrl button { background:var(--chipbg,rgba(255,255,255,.15)); color:var(--fg); text-shadow:none; }
+  .cal h3 .ttl { cursor:pointer; }
+  .toast .btn { background:rgba(0,0,0,.6); color:#fff; }
+  .settings { color:#fff; --fg:#fff; --dim:rgba(255,255,255,.7); }
+  #date, .weather .sub, .chip, .ev, .month .num, .forecast div, #headline { font-weight:var(--fw,400); }
+  #clock { font-weight:var(--clockw,200); }
+  @media (max-width:800px) {
+    .grid { grid-template-areas:"cal" "agenda" "wx" "bottom"; grid-template-rows:auto; }
+  }
   @media (max-width:800px) {
     .grid { grid-template-columns:1fr; overflow:auto; }
     html,body { overflow:auto; }
@@ -172,10 +203,17 @@
     <input type="text" id="spId" autocomplete="off" spellcheck="false"></label>
   <div class="row" style="margin-bottom:6px"><button class="btn" id="spSave">Save music</button></div>
   <div style="font-size:12px;color:var(--dim);margin-bottom:14px;word-break:break-all">Spotify redirect URI to add in your Spotify app:<br><span id="redirUri" style="color:#fff"></span></div>
-  <label>Weather size <span id="wVal"></span>
+  <label>Time &amp; weather size <span id="wVal"></span>
     <input type="range" id="wRange" min="0.3" max="1.6" step="0.1"></label>
   <label>Calendar size <span id="cVal"></span>
     <input type="range" id="cRange" min="0.6" max="1.6" step="0.1"></label>
+  <label>Planner size <span id="psVal"></span>
+    <input type="range" id="psRange" min="0.6" max="1.6" step="0.1"></label>
+  <label>Text colour
+    <select id="tcSel"><option value="white">White</option><option value="dark">Dark</option><option value="black">Black</option></select></label>
+  <label style="display:flex;align-items:center;gap:8px"><input type="checkbox" id="boldChk"> Bolder text</label>
+  <label>Calendar &amp; planner background <span id="caVal"></span>
+    <input type="range" id="caRange" min="0" max="0.9" step="0.05"></label>
   <label>Calendar text size <span id="cfVal"></span>
     <input type="range" id="cfRange" min="0.7" max="2" step="0.1"></label>
   <label>Planner text size <span id="afVal"></span>
@@ -204,14 +242,16 @@
 
 <div class="grid">
   <section class="card left" data-box="weather">
-    <div>
-      <div id="clock">--:--</div>
-      <div id="date"></div>
-    </div>
     <div class="weather-wrap">
-      <div class="weather">
-        <div class="big" id="wIcon"></div>
-        <div><div class="temp" id="wTemp">--°</div><div class="sub" id="wSub"></div></div>
+      <div class="wx-row">
+        <div class="clockbox">
+          <div id="clock">--:--</div>
+          <div id="date"></div>
+        </div>
+        <div class="weather">
+          <div class="big" id="wIcon"></div>
+          <div><div class="temp" id="wTemp">--°</div><div class="sub" id="wSub"></div></div>
+        </div>
       </div>
       <div class="forecast" id="forecast"></div>
     </div>
@@ -351,9 +391,29 @@ function rotateNews(){
 loadNews().then(rotateNews); setInterval(loadNews, 20*60*1000); setInterval(rotateNews, 9000);
 
 /* ---------- Display settings (saved in this browser) ---------- */
-const DEFAULTS = { bgop:0.6, wscale:1, cscale:1.5, calfont:1, agfont:1, alpha:0, slide:CONFIG.slideSeconds };
-let settings = { ...DEFAULTS, ...(store.get("settings")||{}) };
+const DEFAULTS = { bgop:0.6, wscale:1, cscale:1.5, pscale:1.5, tc:"white", bold:false, calalpha:0, calfont:1, agfont:1, alpha:0, slide:CONFIG.slideSeconds };
+const savedSettings = store.get("settings") || {};
+let settings = { ...DEFAULTS, ...savedSettings };
+if (savedSettings.pscale === undefined && savedSettings.cscale !== undefined) settings.pscale = savedSettings.cscale;   // planner used to share the calendar's size
+const TEXT = {
+  white: { fg:"#fff",    dim:"rgba(255,255,255,.7)", line:"rgba(255,255,255,.15)", chipbg:"rgba(255,255,255,.12)", chipall:"rgba(102,204,255,.45)", tint:"10,12,18",   tshadow:"0 1px 6px rgba(0,0,0,.65)",       basebg:"#111",    shade:"" },
+  dark:  { fg:"#1b1d22", dim:"rgba(27,29,34,.78)",   line:"rgba(0,0,0,.25)",       chipbg:"rgba(0,0,0,.08)",       chipall:"rgba(0,110,200,.28)",  tint:"255,255,255", tshadow:"0 1px 5px rgba(255,255,255,.75)", basebg:"#f2f2f2", shade:"linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,.25) 40%,rgba(255,255,255,.55))" },
+  black: { fg:"#000",    dim:"rgba(0,0,0,.82)",      line:"rgba(0,0,0,.35)",       chipbg:"rgba(0,0,0,.1)",        chipall:"rgba(0,110,200,.32)",  tint:"255,255,255", tshadow:"0 1px 5px rgba(255,255,255,.8)",  basebg:"#f2f2f2", shade:"linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,.25) 40%,rgba(255,255,255,.55))" }
+};
 function applySettings(){
+  const root = document.documentElement.style, T = TEXT[settings.tc] || TEXT.white;
+  root.setProperty("--fg", T.fg); root.setProperty("--dim", T.dim); root.setProperty("--line", T.line);
+  root.setProperty("--chipbg", T.chipbg); root.setProperty("--chipall", T.chipall); root.setProperty("--tint", T.tint);
+  root.setProperty("--tshadow", T.tshadow); root.setProperty("--basebg", T.basebg);
+  if (T.shade) root.setProperty("--shade", T.shade); else root.removeProperty("--shade");
+  root.setProperty("--fw", settings.bold ? 600 : 400);
+  root.setProperty("--clockw", settings.bold ? 400 : (settings.tc === "white" ? 200 : 300));
+  root.setProperty("--calalpha", settings.calalpha);
+  root.setProperty("--calblur", (settings.calalpha > 0 || settings.alpha > 0) ? "14px" : "0px");
+  root.setProperty("--pscale", settings.pscale);
+  $("#tcSel").value = settings.tc; $("#boldChk").checked = !!settings.bold;
+  $("#psRange").value = settings.pscale; $("#psVal").textContent = Math.round(settings.pscale*100)+"%";
+  $("#caRange").value = settings.calalpha; $("#caVal").textContent = settings.calalpha > 0 ? Math.round(settings.calalpha*100)+"%" : "None";
   document.documentElement.style.setProperty("--wscale", settings.wscale);
   document.documentElement.style.setProperty("--cscale", settings.cscale);
   document.documentElement.style.setProperty("--calfont", settings.calfont);
@@ -372,6 +432,10 @@ function applySettings(){
   $("#wVal").textContent = Math.round(settings.wscale*100)+"%";
   $("#cVal").textContent = Math.round(settings.cscale*100)+"%";
 }
+$("#psRange").oninput = e => { settings.pscale = +e.target.value; store.set("settings", settings); applySettings(); };
+$("#tcSel").onchange = e => { settings.tc = e.target.value; store.set("settings", settings); applySettings(); };
+$("#boldChk").onchange = e => { settings.bold = e.target.checked; store.set("settings", settings); applySettings(); };
+$("#caRange").oninput = e => { settings.calalpha = +e.target.value; store.set("settings", settings); applySettings(); };
 $("#wRange").oninput = e => { settings.wscale = +e.target.value; store.set("settings", settings); applySettings(); };
 $("#cRange").oninput = e => { settings.cscale = +e.target.value; store.set("settings", settings); applySettings(); };
 $("#pRange").oninput = e => { settings.bgop = +e.target.value; store.set("settings", settings); applySettings(); };
@@ -424,7 +488,7 @@ $("#repick").onclick = () => { if (gReady) startPicker(); else alert("Connect Go
 let layout = store.get("layout") || {};
 const boxes = document.querySelectorAll("[data-box]");
 // CSS zoom also scales transforms, so divide by the box's zoom to keep movement 1:1 with the pointer
-const zoomOf = b => (b.classList.contains("cal") || b.classList.contains("agenda")) ? settings.cscale : 1;
+const zoomOf = b => b.classList.contains("cal") ? settings.cscale : b.classList.contains("agenda") ? settings.pscale : 1;
 function applyLayout(){
   boxes.forEach(b => {
     const p = layout[b.dataset.box], z = zoomOf(b);
@@ -638,9 +702,8 @@ $("#monthTitle").addEventListener("click", e => {
 function renderCalendar(){
   const now = new Date(), ws = viewStart(), we = new Date(ws.getFullYear(), ws.getMonth(), ws.getDate()+14);
   const fmt = d => d.toLocaleDateString(undefined,{day:"numeric",month:"short"});
-  $("#monthTitle").innerHTML = `<span class="ttl">${fmt(ws)} – ${fmt(new Date(we.getTime()-1))}</span>` +
+  $("#monthTitle").innerHTML = `<span class="ttl" data-nav="0" title="Back to this week">${fmt(ws)} – ${fmt(new Date(we.getTime()-1))}</span>` +
     `<button class="btn" data-nav="-1" aria-label="Previous week">‹</button>` +
-    `<button class="btn" data-nav="0">Today</button>` +
     `<button class="btn" data-nav="1" aria-label="Next week">›</button>`;
   const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;");
   const short = dt => dt.toLocaleTimeString([],{hour:"numeric",minute:"2-digit"}).replace(/\s/g,"").replace(":00","");
